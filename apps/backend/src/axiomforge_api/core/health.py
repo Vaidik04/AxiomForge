@@ -27,10 +27,11 @@ class HealthReport(BaseModel):
 def check_database(database_url: str) -> bool:
     """Execute a lightweight SELECT 1 against PostgreSQL."""
     try:
+        connect_args = {} if database_url.startswith("sqlite") else {"connect_timeout": 2}
         engine = create_engine(
             database_url,
             pool_pre_ping=True,
-            connect_args={"connect_timeout": 2},
+            connect_args=connect_args,
         )
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
