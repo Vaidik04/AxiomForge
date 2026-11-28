@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "axiomforge-engine"
+version = "0.1.0"
+description = "Standalone scientific engine for AXIOMFORGE (CADI)"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0,<3.0",
+    "scipy>=1.14,<2.0",
+    "pydantic>=2.9,<3.0",
+    "pyarrow>=17.0,<20.0",
+    "pyyaml>=6.0,<7.0",
+]
+
+[project.optional-dependencies]
+bayesian = [
+    "arviz>=0.20,<1.0",
+    "jax>=0.4.30",
+    "numpyro>=0.15",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/axiomforge_engine"]

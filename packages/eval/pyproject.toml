@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "axiomforge-eval"
+version = "0.1.0"
+description = "Evaluation, baselines, ablations, and statistical reporting for AXIOM-DiagBench"
+requires-python = ">=3.11"
+dependencies = [
+    "axiomforge-engine>=0.1.0",
+    "scikit-learn>=1.5,<2.0",
+    "matplotlib>=3.9,<4.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/axiomforge_eval"]
