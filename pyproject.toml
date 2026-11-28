@@ -42,6 +42,8 @@ module = [
     "celery.*",
     "boto3.*",
     "botocore.*",
+    "sklearn.*",
+    "yaml.*",
 ]
 ignore_missing_imports = true
 
