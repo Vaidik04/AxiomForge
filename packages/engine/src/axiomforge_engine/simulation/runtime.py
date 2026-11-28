@@ -99,6 +99,10 @@ def simulate_model(
     wall_start = perf_time.monotonic()
     wall_limit = spec.solver_settings.wall_timeout_s
 
+    env: dict[str, float] = dict(params)
+    primary_in = system.primary_input_name
+    compiled_list = tuple(compiled_eqs[sname] for sname in state_names)
+
     def rhs(t: float, y: np.ndarray) -> np.ndarray:
         nonlocal n_eval
         n_eval += 1
@@ -115,17 +119,17 @@ def simulate_model(
                 f"Non-finite state encountered at t={t:.4f}s in model '{spec.model_id}'."
             )
 
-        env: dict[str, float] = {"t": float(t), system.primary_input_name: float(u_fn(float(t)))}
-        env.update(params)
+        env["t"] = float(t)
+        env[primary_in] = float(u_fn(float(t)))
         for idx, sname in enumerate(state_names):
             env[sname] = float(y[idx])
 
         dy = np.empty(len(state_names), dtype=float)
-        for idx, sname in enumerate(state_names):
-            val = float(compiled_eqs[sname].evaluate(env))
+        for idx, eq_fn in enumerate(compiled_list):
+            val = float(eq_fn.evaluate(env))
             if not np.isfinite(val):
                 raise NonFiniteStateError(
-                    f"Non-finite derivative for state '{sname}' at t={t:.4f}s."
+                    f"Non-finite derivative for state '{state_names[idx]}' at t={t:.4f}s."
                 )
             dy[idx] = val
         return dy

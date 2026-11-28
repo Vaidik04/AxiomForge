@@ -64,31 +64,42 @@ class CompiledExpression:
     tree: ast.Expression
     referenced_symbols: frozenset[str]
     node_count: int
+    _evaluator: Callable[[Mapping[str, float | np.ndarray[Any, Any]]], Any]
 
     def evaluate(self, env: Mapping[str, float | np.ndarray[Any, Any]]) -> Any:
         """Evaluate the compiled AST against a symbol mapping."""
-        return _eval_node(self.tree.body, env)
+        return self._evaluator(env)
 
 
-def _eval_node(node: ast.AST, env: Mapping[str, float | np.ndarray[Any, Any]]) -> Any:
+def _compile_node(node: ast.AST) -> Callable[[Mapping[str, float | np.ndarray[Any, Any]]], Any]:
     if isinstance(node, ast.Constant):
-        return float(node.value)  # type: ignore[arg-type]
+        val = float(node.value)  # type: ignore[arg-type]
+        return lambda _env: val
     if isinstance(node, ast.Name):
-        if node.id in _ALLOWED_CONSTANTS:
-            return _ALLOWED_CONSTANTS[node.id]
-        return env[node.id]
+        ident = node.id
+        if ident in _ALLOWED_CONSTANTS:
+            c_val = _ALLOWED_CONSTANTS[ident]
+            return lambda _env: c_val
+        return lambda env: env[ident]
     if isinstance(node, ast.UnaryOp):
         unary_fn = _UNARY_OPS[type(node.op)]
-        return unary_fn(_eval_node(node.operand, env))
+        operand_fn = _compile_node(node.operand)
+        return lambda env: unary_fn(operand_fn(env))
     if isinstance(node, ast.BinOp):
         binary_fn = _BINARY_OPS[type(node.op)]
-        return binary_fn(_eval_node(node.left, env), _eval_node(node.right, env))
+        left_fn = _compile_node(node.left)
+        right_fn = _compile_node(node.right)
+        return lambda env: binary_fn(left_fn(env), right_fn(env))
     if isinstance(node, ast.Call):
         func_name = node.func.id  # type: ignore[attr-defined]
         _, fn = _ALLOWED_FUNCS[func_name]
-        args = [_eval_node(arg, env) for arg in node.args]
-        return fn(*args)
-    raise ExpressionSecurityError(f"Unsupported AST node during evaluation: {type(node).__name__}")
+        arg_fns = tuple(_compile_node(arg) for arg in node.args)
+        if len(arg_fns) == 1:
+            a0 = arg_fns[0]
+            return lambda env: fn(a0(env))
+        a0, a1 = arg_fns[0], arg_fns[1]
+        return lambda env: fn(a0(env), a1(env))
+    raise ExpressionSecurityError(f"Unsupported AST node during compilation: {type(node).__name__}")
 
 
 def compile_expression(
@@ -169,4 +180,5 @@ def compile_expression(
         tree=tree,
         referenced_symbols=frozenset(referenced),
         node_count=node_count,
+        _evaluator=_compile_node(tree.body),
     )
