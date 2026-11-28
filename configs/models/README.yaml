@@ -1,0 +1,11 @@
+# Base model configuration schema (Phase 1+ populates full equations)
+schema_version: "1.0.0"
+nominal_examples:
+  mass_spring_damper:
+    mass_kg: 2.0
+    damping_n_s_per_m: 0.4
+    stiffness_n_per_m: 8.0
+    solver:
+      method: RK45
+      rtol: 1.0e-7
+      atol: 1.0e-9

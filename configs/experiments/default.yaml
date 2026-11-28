@@ -1,0 +1,5 @@
+# Experiment design configuration placeholder (populated in Phase 5)
+schema_version: "1.0.0"
+design_objective: "expected_diagnostic_risk_reduction"
+epsilon_cost: 1.0e-6
+max_steps_per_investigation: 10

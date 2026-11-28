@@ -1,0 +1,7 @@
+# AXIOM-DiagBench configuration placeholder (populated in Phase 2)
+schema_version: "1.0.0"
+benchmark_name: "AXIOM-DiagBench"
+seed: 42
+target_episodes_min: 1000
+target_episodes_max: 2000
+split_unit: "episode_and_parameter_config"

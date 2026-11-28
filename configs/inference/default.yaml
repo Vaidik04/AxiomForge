@@ -1,0 +1,12 @@
+# Inference configuration placeholder (populated in Phase 4)
+schema_version: "1.0.0"
+mle:
+  n_starts: 16
+  optimizer: "L-BFGS-B"
+bayesian:
+  backend: "numpyro"
+  chains: 4
+  warmup: 500
+  samples: 1000
+  max_rhat: 1.05
+  min_ess_bulk: 200
