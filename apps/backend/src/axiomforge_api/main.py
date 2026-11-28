@@ -1,7 +1,10 @@
 """FastAPI application entry point for AXIOMFORGE."""
 
-from fastapi import FastAPI
+import time
+
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 
 from axiomforge_api import __version__
 from axiomforge_api.api.v1.auth import router as auth_router
@@ -14,6 +17,7 @@ from axiomforge_api.api.v1.repairs import router as repairs_router
 from axiomforge_api.api.v1.workspaces import router as workspaces_router
 from axiomforge_api.core.config import get_settings
 from axiomforge_api.core.health import HealthReport, evaluate_health
+from axiomforge_api.core.telemetry import telemetry
 
 app = FastAPI(
     title="AXIOMFORGE API",
@@ -43,10 +47,25 @@ app.include_router(repairs_router, prefix=API_V1_PREFIX)
 app.include_router(regressions_router, prefix=API_V1_PREFIX)
 
 
+@app.middleware("http")
+async def record_request_metrics(request: Request, call_next: object) -> Response:
+    t0 = time.perf_counter()
+    response: Response = await call_next(request)  # type: ignore[operator]
+    telemetry.api_requests_total += 1
+    telemetry.api_latency_seconds_sum += time.perf_counter() - t0
+    return response
+
+
 @app.get("/healthz")
 def liveness() -> dict[str, str]:
     """Container liveness probe."""
     return {"status": "alive", "service": "axiomforge-api"}
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def metrics() -> str:
+    """Prometheus-format observability metrics endpoint."""
+    return telemetry.render_prometheus()
 
 
 @app.get("/api/v1/health", response_model=HealthReport)
