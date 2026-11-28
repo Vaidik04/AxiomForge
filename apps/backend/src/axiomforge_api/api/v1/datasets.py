@@ -209,3 +209,61 @@ def get_signed_download_url(
     )
     url = ObjectStorage(get_settings()).create_signed_download_url(ds.storage_key)
     return {"signed_url": url}
+
+
+@router.get("/projects/{project_id}/datasets")
+def list_project_datasets(
+    project_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict[str, object]]:
+    get_project_with_role(
+        db,
+        project_id=project_id,
+        user_id=current_user.id,
+        allowed_roles=set(WorkspaceRole),
+    )
+    rows = (
+        db.query(Dataset)
+        .filter(Dataset.project_id == project_id)
+        .order_by(Dataset.created_at.desc())
+        .all()
+    )
+    return [
+        {
+            "dataset_id": d.id,
+            "parent_dataset_id": d.parent_dataset_id,
+            "name": d.name,
+            "sampling_rate_hz": d.sampling_rate_hz,
+            "row_count": d.row_count,
+            "noise_estimate": d.noise_estimate,
+            "sha256_checksum": d.sha256_checksum,
+            "preprocessing_history": d.preprocessing_history,
+        }
+        for d in rows
+    ]
+
+
+@router.get("/datasets/{dataset_id}/preview")
+def preview_dataset(
+    dataset_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, object]:
+    ds = db.get(Dataset, dataset_id)
+    if ds is None:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+    get_project_with_role(
+        db,
+        project_id=ds.project_id,
+        user_id=current_user.id,
+        allowed_roles=set(WorkspaceRole),
+    )
+    table = ObjectStorage(get_settings()).get_parquet_table(ds.storage_key)
+    return {
+        "dataset_id": ds.id,
+        "name": ds.name,
+        "time": table["time"].to_numpy().tolist(),
+        "input": table["input"].to_numpy().tolist(),
+        "position": table["position"].to_numpy().tolist(),
+    }

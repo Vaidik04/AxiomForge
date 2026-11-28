@@ -56,6 +56,35 @@ def create_regression_case(
     return {"id": row.id, "case_code": row.case_code, "status": row.status}
 
 
+@router.get("/projects/{project_id}/regressions")
+def list_project_regressions(
+    project_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict[str, object]]:
+    get_project_with_role(
+        db,
+        project_id=project_id,
+        user_id=current_user.id,
+        allowed_roles=set(WorkspaceRole),
+    )
+    rows = (
+        db.query(RegressionCaseRow)
+        .filter(RegressionCaseRow.project_id == project_id)
+        .order_by(RegressionCaseRow.created_at.desc())
+        .all()
+    )
+    return [
+        {
+            "id": r.id,
+            "case_code": r.case_code,
+            "status": r.status,
+            "last_result": r.last_result_json,
+        }
+        for r in rows
+    ]
+
+
 @router.post("/regressions/{regression_id}/run")
 def run_regression_case(
     regression_id: str,

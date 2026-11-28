@@ -83,6 +83,39 @@ def create_model(
     }
 
 
+@router.get("/projects/{project_id}/models")
+def list_project_models(
+    project_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict[str, object]]:
+    get_project_with_role(
+        db,
+        project_id=project_id,
+        user_id=current_user.id,
+        allowed_roles=set(WorkspaceRole),
+    )
+    rows = (
+        db.query(ModelDefinition, ModelVersion)
+        .join(ModelVersion, ModelVersion.model_definition_id == ModelDefinition.id)
+        .filter(ModelDefinition.project_id == project_id)
+        .order_by(ModelVersion.created_at.desc())
+        .all()
+    )
+    return [
+        {
+            "model_definition_id": mdef.id,
+            "model_version_id": mver.id,
+            "name": mdef.name,
+            "family": mdef.family,
+            "version": mver.version,
+            "spec_sha256": mver.spec_sha256,
+            "is_active": mver.is_active,
+        }
+        for mdef, mver in rows
+    ]
+
+
 @router.post("/models/validate")
 def validate_model_spec(spec: ModelSpec) -> dict[str, object]:
     return {"valid": True, "spec_sha256": spec.model_sha256()}

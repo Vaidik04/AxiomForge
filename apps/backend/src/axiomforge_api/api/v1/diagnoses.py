@@ -268,3 +268,34 @@ def recommend_experiments(
     db.commit()
     _ = score_candidates_by_risk_reduction
     return recs
+
+
+@router.get("/projects/{project_id}/diagnoses")
+def list_project_diagnoses(
+    project_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict[str, object]]:
+    get_project_with_role(
+        db,
+        project_id=project_id,
+        user_id=current_user.id,
+        allowed_roles=set(WorkspaceRole),
+    )
+    rows = (
+        db.query(Diagnosis)
+        .filter(Diagnosis.project_id == project_id)
+        .order_by(Diagnosis.created_at.desc())
+        .all()
+    )
+    return [
+        {
+            "id": d.id,
+            "status": d.status,
+            "causal_confidence": d.causal_confidence,
+            "top_hypothesis_code": d.top_hypothesis_code,
+            "model_version_id": d.model_version_id,
+            "dataset_id": d.dataset_id,
+        }
+        for d in rows
+    ]

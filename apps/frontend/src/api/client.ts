@@ -1,4 +1,4 @@
-export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000/api/v1";
+export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1";
 
 export interface HealthResponse {
   status: string;
@@ -15,6 +15,27 @@ export interface ProjectSummary {
   name: string;
   system_family: string;
   description: string;
+}
+
+export interface ModelSummary {
+  model_definition_id: string;
+  model_version_id: string;
+  name: string;
+  family: string;
+  version: string;
+  spec_sha256: string;
+  is_active: boolean;
+}
+
+export interface DatasetSummary {
+  dataset_id: string;
+  parent_dataset_id: string | null;
+  name: string;
+  sampling_rate_hz: number;
+  row_count: number;
+  noise_estimate: number | null;
+  sha256_checksum: string;
+  preprocessing_history: string[];
 }
 
 export interface HypothesisSummary {
@@ -45,6 +66,21 @@ export interface DiagnosisResponse {
   hypotheses: HypothesisSummary[];
 }
 
+export interface RecommendationSummary {
+  id: string;
+  experiment_code: string;
+  description: string;
+  cost: number;
+  strategy: string;
+}
+
+export interface RegressionSummary {
+  id: string;
+  case_code: string;
+  status: string;
+  last_result: Record<string, unknown> | null;
+}
+
 export async function apiFetch<T>(
   path: string,
   token?: string,
@@ -53,6 +89,9 @@ export async function apiFetch<T>(
   const headers = new Headers(init?.headers);
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (init?.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
   }
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (!res.ok) {
