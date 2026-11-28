@@ -135,7 +135,7 @@ def simulate_model(
         return dy
 
     t_eval = np.arange(t_span[0], t_span[1] + 0.5 * dt, dt, dtype=float)
-    t_eval = t_eval[t_eval <= t_span[1] + 1e-12]
+    t_eval = np.clip(t_eval[t_eval <= t_span[1] + 1e-12], t_span[0], t_span[1])
 
     solve_kwargs: dict[str, object] = {
         "method": spec.solver_settings.method,

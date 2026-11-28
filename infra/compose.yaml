@@ -113,6 +113,19 @@ services:
       backend:
         condition: service_healthy
 
+  sim-sandbox:
+    build:
+      context: ..
+      dockerfile: infra/docker/sim-sandbox.Dockerfile
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    profiles: ["sandbox"]
+
 volumes:
   pg_data:
   minio_data:

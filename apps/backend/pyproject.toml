@@ -18,6 +18,8 @@ dependencies = [
     "celery>=5.4,<6.0",
     "redis>=5.2,<6.0",
     "boto3>=1.35,<2.0",
+    "argon2-cffi>=23.1,<26.0",
+    "python-multipart>=0.0.12,<1.0",
 ]
 
 [tool.hatch.build.targets.wheel]
