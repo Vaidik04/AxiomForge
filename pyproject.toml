@@ -1,0 +1,93 @@
+[project]
+name = "axiomforge-workspace"
+version = "0.1.0"
+description = "AXIOMFORGE: Confounding-Aware Diagnostic Investigation (CADI) Platform"
+requires-python = ">=3.11"
+readme = "README.md"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = [
+    "packages/engine/src",
+    "packages/eval/src",
+    "apps/backend/src",
+    "tests",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "N", "RUF"]
+ignore = ["B008"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_configs = true
+disallow_any_generics = true
+no_implicit_reexport = true
+mypy_path = "packages/engine/src:packages/eval/src:apps/backend/src"
+
+[[tool.mypy.overrides]]
+module = [
+    "scipy.*",
+    "pyarrow.*",
+    "arviz.*",
+    "celery.*",
+    "boto3.*",
+    "botocore.*",
+]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["axiomforge_api.workers.*"]
+disallow_untyped_decorators = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "unit: Fast isolated unit tests",
+    "integration: Integration tests requiring services or cross-module wiring",
+    "scientific: Numerical accuracy, determinism, and diagnostic scientific tests",
+    "security: Input sanitization, AST grammar, RBAC, and isolation tests",
+    "e2e: End-to-end workflow and browser tests",
+]
+
+[tool.importlinter]
+root_packages = ["axiomforge_engine", "axiomforge_eval", "axiomforge_api"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Scientific engine is independent of web, DB, queue, and eval"
+type = "forbidden"
+source_modules = ["axiomforge_engine"]
+forbidden_modules = [
+    "axiomforge_api",
+    "axiomforge_eval",
+    "fastapi",
+    "starlette",
+    "sqlalchemy",
+    "celery",
+    "redis",
+    "boto3",
+    "psycopg",
+]
+
+[[tool.importlinter.contracts]]
+name = "Evaluation package is independent of web backend"
+type = "forbidden"
+source_modules = ["axiomforge_eval"]
+forbidden_modules = [
+    "axiomforge_api",
+    "fastapi",
+    "sqlalchemy",
+    "celery",
+    "redis",
+]
