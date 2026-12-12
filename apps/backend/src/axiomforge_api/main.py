@@ -21,6 +21,7 @@ from axiomforge_api.api.v1.workspaces import router as workspaces_router
 from axiomforge_api.core.config import get_settings
 from axiomforge_api.core.health import HealthReport, evaluate_health
 from axiomforge_api.core.telemetry import get_structured_logger, log_structured, telemetry
+from axiomforge_api.workers.celery_app import check_worker_health
 
 _logger = get_structured_logger("axiomforge.api")
 _settings = get_settings()
@@ -106,3 +107,9 @@ def readiness() -> HealthReport:
     """Readiness probe reporting live PostgreSQL, Redis, and S3 connectivity."""
     settings = get_settings()
     return evaluate_health(settings)
+
+
+@app.get("/api/v1/workers/health")
+def worker_health() -> dict[str, object]:
+    """Celery worker health probe."""
+    return check_worker_health()
