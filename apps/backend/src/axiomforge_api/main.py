@@ -1,10 +1,13 @@
 """FastAPI application entry point for AXIOMFORGE."""
 
+from __future__ import annotations
+
 import time
+import uuid
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from axiomforge_api import __version__
 from axiomforge_api.api.v1.auth import router as auth_router
@@ -17,7 +20,10 @@ from axiomforge_api.api.v1.repairs import router as repairs_router
 from axiomforge_api.api.v1.workspaces import router as workspaces_router
 from axiomforge_api.core.config import get_settings
 from axiomforge_api.core.health import HealthReport, evaluate_health
-from axiomforge_api.core.telemetry import telemetry
+from axiomforge_api.core.telemetry import get_structured_logger, log_structured, telemetry
+
+_logger = get_structured_logger("axiomforge.api")
+_settings = get_settings()
 
 app = FastAPI(
     title="AXIOMFORGE API",
@@ -30,7 +36,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=_settings.cors_origin_list(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -48,11 +54,38 @@ app.include_router(regressions_router, prefix=API_V1_PREFIX)
 
 
 @app.middleware("http")
-async def record_request_metrics(request: Request, call_next: object) -> Response:
+async def observability_and_security_headers(request: Request, call_next: object) -> Response:
+    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
     t0 = time.perf_counter()
-    response: Response = await call_next(request)  # type: ignore[operator]
+    try:
+        response: Response = await call_next(request)  # type: ignore[operator]
+    except Exception as exc:
+        telemetry.api_requests_total += 1
+        telemetry.api_errors_5xx_total += 1
+        log_structured(
+            _logger,
+            "api.unhandled_exception",
+            request_id=request_id,
+            method=request.method,
+            path=request.url.path,
+            error=type(exc).__name__,
+        )
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error.", "request_id": request_id},
+            headers={"X-Request-ID": request_id},
+        )
+
+    elapsed = time.perf_counter() - t0
     telemetry.api_requests_total += 1
-    telemetry.api_latency_seconds_sum += time.perf_counter() - t0
+    telemetry.api_latency_seconds_sum += elapsed
+    if response.status_code >= 500:
+        telemetry.api_errors_5xx_total += 1
+
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return response
 
 

@@ -13,6 +13,7 @@ class TelemetryRegistry:
     """In-process metrics registry exposed at /metrics."""
 
     api_requests_total: int = 0
+    api_errors_5xx_total: int = 0
     api_latency_seconds_sum: float = 0.0
     solver_failures_total: int = 0
     bayesian_warnings_total: int = 0
@@ -24,6 +25,9 @@ class TelemetryRegistry:
             "# HELP axiomforge_api_requests_total Total HTTP API requests",
             "# TYPE axiomforge_api_requests_total counter",
             f"axiomforge_api_requests_total {self.api_requests_total}",
+            "# HELP axiomforge_api_errors_5xx_total Total HTTP 5xx responses",
+            "# TYPE axiomforge_api_errors_5xx_total counter",
+            f"axiomforge_api_errors_5xx_total {self.api_errors_5xx_total}",
             "# HELP axiomforge_api_latency_seconds_sum Cumulative HTTP API latency in seconds",
             "# TYPE axiomforge_api_latency_seconds_sum counter",
             f"axiomforge_api_latency_seconds_sum {self.api_latency_seconds_sum:.6f}",
@@ -41,6 +45,17 @@ class TelemetryRegistry:
 
 
 telemetry = TelemetryRegistry()
+
+
+def get_structured_logger(name: str) -> logging.Logger:
+    """Return a configured logger for structured JSON event emission."""
+    logger = logging.getLogger(name)
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+    return logger
 
 
 def log_structured(logger: logging.Logger, event: str, **fields: object) -> None:
