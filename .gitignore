@@ -27,6 +27,8 @@ apps/frontend/.vite/
 .env.*.local
 *.pem
 *.key
+*.db
+*.sqlite3
 
 # Bulk Datasets & Artifacts (manifests/schemas remain tracked)
 datasets/synthetic/*.parquet
