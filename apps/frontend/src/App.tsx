@@ -49,7 +49,7 @@ export default function App() {
   const [email, setEmail] = useState("researcher@axiomforge.io");
   const [password, setPassword] = useState("AxiomForge123!");
   const [fullName, setFullName] = useState("Lead Researcher");
-  const [token, setToken] = useState<string>("");
+  const [token, setToken] = useState<string>(() => sessionStorage.getItem("axiomforge_token") ?? "");
   const [workspaceId, setWorkspaceId] = useState<string>("");
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [activeProject, setActiveProject] = useState<ProjectSummary | null>(null);
@@ -138,6 +138,7 @@ export default function App() {
         body: JSON.stringify({ email, password }),
       });
       const tok = loginRes.access_token;
+      sessionStorage.setItem("axiomforge_token", tok);
       setToken(tok);
       const ws = await apiFetch<Array<{ id: string }>>("/workspaces", tok);
       if (ws.length > 0) {
@@ -154,6 +155,108 @@ export default function App() {
       setBanner(err instanceof Error ? err.message : "Auth failed");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSignOut = () => {
+    sessionStorage.removeItem("axiomforge_token");
+    setToken("");
+    setWorkspaceId("");
+    setProjects([]);
+    setActiveProject(null);
+    setDiagnosis(null);
+    setBanner("Signed out.");
+  };
+
+  const handleExecuteExperiment = async (recId: string) => {
+    if (!token || !diagnosis || !activeProject) return;
+    setBusy(true);
+    try {
+      const execRes = await apiFetch<{ dataset_id: string; experiment_code: string }>(
+        `/diagnoses/${diagnosis.id}/design/${recId}/execute`,
+        token,
+        { method: "POST" },
+      );
+      await apiFetch(`/diagnoses/${diagnosis.id}/continue?dataset_id=${execRes.dataset_id}`, token, {
+        method: "POST",
+      });
+      const updated = await apiFetch<DiagnosisResponse>(`/diagnoses/${diagnosis.id}`, token);
+      setDiagnosis(updated);
+      await refreshProjectData(activeProject.id, token);
+      setBanner(
+        `Executed '${execRes.experiment_code}' and updated CADI diagnosis (${updated.causal_confidence}).`,
+      );
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : "Experiment execution failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateAndRunRegression = async () => {
+    if (!token || !activeProject || models.length === 0) return;
+    setBusy(true);
+    try {
+      const caseCode = `reg_${Date.now()}`;
+      const created = await apiFetch<{ id: string }>(
+        `/projects/${activeProject.id}/regressions`,
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            case: {
+              case_id: caseCode,
+              family: activeProject.system_family,
+              fault: {
+                fault_id: "coulomb_reg",
+                error_class: "structural_error",
+                true_hypothesis_id: "H2",
+                include_coulomb_friction: true,
+                parameter_overrides: { Fc: 0.65, vs: 0.05 },
+              },
+              excitation: { kind: "step", amplitude: 2.5 },
+              t_span: [0.0, 4.0],
+              dt: 0.02,
+              noise_std: 0.005,
+              seed: 42,
+            },
+          }),
+        },
+      );
+      const nomId = models[models.length - 1].model_version_id;
+      const repId = models[0].model_version_id;
+      await apiFetch(`/regressions/${created.id}/run`, token, {
+        method: "POST",
+        body: JSON.stringify({
+          nominal_model_version_id: nomId,
+          repaired_model_version_id: repId,
+        }),
+      });
+      await refreshProjectData(activeProject.id, token);
+      setBanner(`Executed regression case ${caseCode}`);
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : "Regression run failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportReport = async () => {
+    if (!token || !diagnosis) return;
+    try {
+      const rep = await apiFetch<Record<string, unknown>>(
+        `/diagnoses/${diagnosis.id}/report`,
+        token,
+      );
+      const blob = new Blob([JSON.stringify(rep, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `axiomforge_report_${diagnosis.id.slice(0, 8)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : "Report export failed");
     }
   };
 
@@ -510,6 +613,15 @@ export default function App() {
                   >
                     Sign In
                   </button>
+                  {token && (
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="px-3 py-1.5 rounded bg-slate-800 text-slate-200 font-semibold"
+                    >
+                      Sign Out
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -757,6 +869,32 @@ export default function App() {
 
               {diagnosis && (
                 <div className="space-y-4">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs font-mono">
+                    <MetricCard
+                      label="RMSE"
+                      value={Number(diagnosis.discrepancy_report.metrics.rmse ?? 0).toFixed(4)}
+                      ok={!diagnosis.discrepancy_report.discrepancy_detected}
+                    />
+                    <MetricCard
+                      label="MAE"
+                      value={Number(diagnosis.discrepancy_report.metrics.mae ?? 0).toFixed(4)}
+                      ok={!diagnosis.discrepancy_report.discrepancy_detected}
+                    />
+                    <MetricCard
+                      label="CUSUM Onset (s)"
+                      value={
+                        diagnosis.discrepancy_report.onset_time_s !== null
+                          ? diagnosis.discrepancy_report.onset_time_s.toFixed(2)
+                          : "none"
+                      }
+                      ok={diagnosis.discrepancy_report.onset_time_s === null}
+                    />
+                    <MetricCard
+                      label="Severity"
+                      value={diagnosis.discrepancy_report.severity}
+                      ok={diagnosis.discrepancy_report.severity === "none"}
+                    />
+                  </div>
                   <div className="bg-[#111D30] border border-slate-800 rounded p-4 text-xs space-y-2">
                     <div className="font-semibold text-[#38BDF8]">
                       Hypothesis Posterior Ranking (Top: {diagnosis.top_hypothesis_code ?? "None"})
@@ -786,6 +924,16 @@ export default function App() {
                 simulated={simPreview?.position ?? datasetPreview?.position ?? [0, 0]}
                 yUnit="m"
               />
+              {datasetPreview &&
+                simPreview &&
+                datasetPreview.position.length === simPreview.position.length && (
+                  <TrajectoryPlot
+                    title="Residual r_t = y_obs - y_sim"
+                    time={datasetPreview.time}
+                    simulated={datasetPreview.position.map((y, i) => y - simPreview.position[i])}
+                    yUnit="m"
+                  />
+                )}
             </section>
           )}
 
@@ -810,13 +958,23 @@ export default function App() {
               {recommendations.map((r) => (
                 <div
                   key={r.id}
-                  className="p-3 rounded bg-[#0B1220] border border-slate-800 flex justify-between"
+                  className="p-3 rounded bg-[#0B1220] border border-slate-800 flex justify-between items-center gap-3"
                 >
                   <div>
                     <div className="font-semibold text-[#38BDF8]">{r.experiment_code}</div>
                     <div className="text-slate-400">{r.description}</div>
                   </div>
-                  <div className="font-mono text-[#0D9488]">Cost: {r.cost.toFixed(2)}</div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-[#0D9488]">Cost: {r.cost.toFixed(2)}</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleExecuteExperiment(r.id)}
+                      className="px-2.5 py-1 rounded bg-[#38BDF8] text-[#0B1220] font-semibold"
+                    >
+                      Execute Virtually
+                    </button>
+                  </div>
                 </div>
               ))}
             </section>
@@ -850,6 +1008,14 @@ export default function App() {
                   className="px-3 py-1.5 rounded bg-[#0D9488] font-semibold disabled:opacity-40"
                 >
                   Propose Model Repair
+                </button>
+                <button
+                  type="button"
+                  disabled={!token || !activeProject || models.length === 0 || busy}
+                  onClick={() => void handleCreateAndRunRegression()}
+                  className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 font-semibold disabled:opacity-40"
+                >
+                  Run Regression Case
                 </button>
                 {repairId && (
                   <>
@@ -889,7 +1055,17 @@ export default function App() {
 
           {activeScreen === "reports" && (
             <section className="space-y-4">
-              <h2 className="text-base font-semibold">Scientific Investigation Report</h2>
+              <div className="flex justify-between items-center">
+                <h2 className="text-base font-semibold">Scientific Investigation Report</h2>
+                <button
+                  type="button"
+                  disabled={!token || !diagnosis}
+                  onClick={() => void handleExportReport()}
+                  className="px-3 py-1.5 rounded bg-[#0D9488] text-xs font-semibold disabled:opacity-40"
+                >
+                  Export JSON Report
+                </button>
+              </div>
               <ReportView diagnosis={diagnosis} />
             </section>
           )}
