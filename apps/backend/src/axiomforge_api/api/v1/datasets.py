@@ -7,13 +7,27 @@ import io
 
 import numpy as np
 import pyarrow as pa
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from axiomforge_api.api.v1.projects import get_project_with_role
 from axiomforge_api.core.config import get_settings
-from axiomforge_api.core.security import get_current_user, record_audit_event
+from axiomforge_api.core.security import (
+    get_current_user,
+    record_audit_event,
+    verify_signed_token,
+)
 from axiomforge_api.db.models import Dataset, DatasetChannel, Project, User, WorkspaceRole
 from axiomforge_api.db.session import get_db
 from axiomforge_api.storage.object_store import ObjectStorage
@@ -188,6 +202,25 @@ def derive_dataset(
         "preprocessing_history": derived.preprocessing_history,
         "sha256_checksum": derived.sha256_checksum,
     }
+
+
+@router.get("/datasets/download")
+def download_signed_dataset(token: str = Query(...)) -> Response:
+    """Verify time-limited signed download token and stream Parquet bytes."""
+    payload = verify_signed_token(token)
+    key = str(payload.get("key", ""))
+    if not key or ".." in key:
+        raise HTTPException(status_code=400, detail="Invalid object key in download token.")
+    try:
+        raw = ObjectStorage(get_settings()).get_raw_bytes(key)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Dataset artifact not found.") from exc
+    filename = key.rsplit("/", 1)[-1]
+    return Response(
+        content=raw,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/datasets/{dataset_id}/download-url")

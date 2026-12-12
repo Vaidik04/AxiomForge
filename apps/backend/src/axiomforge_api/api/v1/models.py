@@ -7,10 +7,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from axiomforge_api.api.v1.projects import get_project_with_role
+from axiomforge_api.core.config import get_settings
 from axiomforge_api.core.security import get_current_user, record_audit_event
+from axiomforge_api.core.telemetry import telemetry
 from axiomforge_api.db.models import ModelDefinition, ModelVersion, User, WorkspaceRole
 from axiomforge_api.db.session import get_db
-from axiomforge_engine.simulation import ExcitationSpec, simulate_model
+from axiomforge_engine.simulation import ExcitationSpec, SimulationError, simulate_model
 from axiomforge_engine.specs import ModelSpec
 from axiomforge_engine.systems import SystemFamily, get_system_family
 
@@ -140,13 +142,32 @@ def simulate_model_preview(
         allowed_roles=set(WorkspaceRole),
     )
     spec = ModelSpec.model_validate(mver.spec_json)
-    res = simulate_model(
-        spec,
-        excitation=body.excitation,
-        t_span=body.t_span,
-        dt=body.dt,
-        seed=body.seed,
-    )
+    settings = get_settings()
+    duration = body.t_span[1] - body.t_span[0]
+    if duration <= 0 or duration > settings.sim_max_duration_s:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Simulation duration ({duration:.2f}s) must be in "
+                f"(0, {settings.sim_max_duration_s:.1f}s]."
+            ),
+        )
+    if spec.solver_settings.max_nfev > settings.sim_max_solver_steps:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Solver step cap exceeds limit ({settings.sim_max_solver_steps}).",
+        )
+    try:
+        res = simulate_model(
+            spec,
+            excitation=body.excitation,
+            t_span=body.t_span,
+            dt=body.dt,
+            seed=body.seed,
+        )
+    except SimulationError as exc:
+        telemetry.solver_failures_total += 1
+        raise HTTPException(status_code=422, detail=f"Simulation failed: {exc}") from exc
     return {
         "time": res.time.tolist(),
         "position": res.position.tolist(),

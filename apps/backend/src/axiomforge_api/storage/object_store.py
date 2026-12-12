@@ -45,8 +45,8 @@ class ObjectStorage:
 
         return checksum
 
-    def get_parquet_table(self, key: str) -> pa.Table:
-        """Load Parquet table from S3/MinIO or local fallback."""
+    def get_raw_bytes(self, key: str) -> bytes:
+        """Load raw Parquet bytes from S3/MinIO or local fallback."""
         try:
             s3 = boto3.client(
                 "s3",
@@ -56,10 +56,16 @@ class ObjectStorage:
                 region_name=self.settings.s3_region,
             )
             obj = s3.get_object(Bucket=self.settings.s3_bucket_name, Key=key)
-            raw = obj["Body"].read()
+            return bytes(obj["Body"].read())
         except (BotoCoreError, ClientError):
-            raw = (self.local_dir / key).read_bytes()
-        return pq.read_table(io.BytesIO(raw))
+            path = self.local_dir / key
+            if not path.exists():
+                raise FileNotFoundError(f"Object '{key}' not found in storage.") from None
+            return path.read_bytes()
+
+    def get_parquet_table(self, key: str) -> pa.Table:
+        """Load Parquet table from S3/MinIO or local fallback."""
+        return pq.read_table(io.BytesIO(self.get_raw_bytes(key)))
 
     def create_signed_download_url(self, key: str, *, ttl_seconds: int = 300) -> str:
         """Return a time-limited signed URL for downloading a Parquet artifact."""
